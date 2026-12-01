@@ -13,7 +13,6 @@ What it does:
   The test passes only if all 256 values echo back correctly.
 
 Usage:
-  pip install pyserial
   python host/uart_echo_test.py COM3          (Windows; use your port name)
   python host/uart_echo_test.py COM3 --baud 115200
 
