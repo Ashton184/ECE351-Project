@@ -1,36 +1,50 @@
-# Plan: Webcam grayscale baseline (Option 1.4) + FPGA object detection extension
+# Plan: FPGA Image Processing with a USB Webcam (Option 1.4)
 
-## Context
-Option 1.4 (camera image processing on FPGA) is the baseline: webcam -> laptop -> UART -> FPGA grayscale -> laptop. The user wants to extend it to detect objects. This is feasible on a Basys 3 / Nexys A7 (Artix-7, no CPU) if "detection" means classic pixel-level methods: color-threshold blob detection or frame-difference motion detection with a bounding box. A neural-net detector is not realistic on this board (BRAM and no CPU), so it is out of scope. The repo currently has only README.md and the proposal, so everything is new.
+## Objective
 
-## Feasibility answer
-Yes, for color/motion blob detection on a 64x64 image: it needs only per-pixel compares plus min/max trackers (bounding box) and a pixel counter. A 64x64 frame is 12 KB RGB or 4 KB gray, which fits in BRAM. Real-time video is not needed: still frames over UART (115200 baud ~ 1 s per frame, up to 921600 baud for faster) are enough.
+Use a laptop-connected USB webcam to capture a still image, resize it to 64 × 64 RGB pixels, and transfer it over USB UART to a Basys 3 FPGA. The FPGA processes each pixel and returns an 8-bit result to the laptop for display. The baseline is grayscale conversion; the extension is switch-controlled black-and-white thresholding. Object detection, real-time video, frame buffers, FIFOs and neural networks are outside the project scope.
 
-## Approach
-Repo layout:
-- `rtl/uart_rx.v`, `rtl/uart_tx.v` - 8N1 UART, parameterized baud
-- `rtl/gray.v` - gray = (77R + 150G + 29B) >> 8 (fits in 16 bits, no overflow; note it in a comment)
-- `rtl/threshold.v` - BW mode, threshold from switches
-- `rtl/detect.v` - color-range (or |frame - previous| > T) mask, tracks min/max x,y and count
-- `rtl/top.v` - frame FSM, mode select by switches, LEDs/7-seg show detected/count
-- `constraints/basys3.xdc` - clk, UART, switches, LEDs
-- `sim/*_tb.v` - testbenches per module with known RGB values
-- `host/capture.py` - OpenCV capture + resize 64x64, pyserial send/receive with a frame header (0xAA 0x55 + mode byte), shows original / gray / BW / detection box side by side
+## Architecture
 
-Protocol: header, mode, 12288 RGB bytes in; response header + 4096 result bytes + bounding box (4 bytes) + count (2 bytes). Header resync addresses the synchronization challenge in the proposal.
+- Laptop: capture/resize images, send RGB bytes, receive processed bytes, and display images.
+- Basys 3: 100 MHz clock, UART at 115200 baud (8N1), a simple pixel FSM, combinational grayscale arithmetic, and (Milestone 3) a threshold comparator.
+- FPGA grayscale: `gray = (77*R + 150*G + 29*B) >> 8`. RGB inputs and output are 8-bit unsigned; 16-bit products and sum prevent overflow (maximum sum 65,280).
+- FPGA black-and-white: `gray >= threshold ? 255 : 0`. Planned switch mapping: SW15 selects mode (0 = gray, 1 = black-and-white); SW7:SW0 select the threshold (0–255). Verify pin assignments before hardware deployment.
 
-## Milestones
-1. UART loopback on board (verify COM port and baud).
-2. Grayscale module: simulate, then compare returned pixels to a test image computed in Python.
-3. Threshold mode via switches (two threshold settings for the demo).
-4. Detection mode: color-range mask and bounding box; add motion mode if time allows.
-5. Demo: test image + webcam snapshot; show gray, BW at two thresholds, detection box.
+## Simplified frame protocol
+
+1. The host sends the two-byte header `0xAA 0x55` (no mode byte or acknowledgment).
+2. For each of 4,096 pixels in row-major order, the host sends R, G, B and waits for one processed byte before continuing.
+3. The FPGA returns to header search after the last pixel. A 500 ms receive timeout returns the FSM to header search if a pixel is incomplete or a response is lost and the host stops sending. A host response timeout of 1 s aborts the frame; restart from a new header after recovery.
+4. The FPGA only searches for a header while idle, so header byte values may appear in RGB data.
+
+The top-level FSM has six states: SYNC1, SYNC2, RX_R, RX_G, RX_B, and SEND. The RGB registers hold one complete pixel before the grayscale output is captured. The host's one-pixel-at-a-time handshake avoids concurrent transmissions.
+
+## Milestones and responsibilities
+
+| Milestone | Owner | Status |
+| --- | --- | --- |
+| 1. UART loopback | Ashton Tran | Hardware passed: 256/256 byte values; behavioral simulation result not recorded. |
+| 2. Grayscale arithmetic | Ashton Tran | Vivado simulation passed: 7/7 test vectors. |
+| 2. Integrated grayscale baseline | Ashton Tran | Simplified RTL, rewritten testbench, and Python test reported implemented locally. Revised simulation and hardware tests pending. |
+| 3. Switch-controlled thresholding and webcam demo | Juan Gongora | Planned; intentionally left for teammate. |
+| Final integration/demo | Both | Pending. |
+
+## Files
+
+- `rtl/uart_rx.v`, `rtl/uart_tx.v`, `rtl/uart_loopback.v`: preserve the verified UART baseline.
+- `rtl/gray.v`: combinational grayscale module.
+- `rtl/top.v`: simplified frame/pixel FSM.
+- `sim/uart_loopback_tb.v`, `sim/gray_tb.v`, `sim/top_tb.v`: module and integration tests.
+- `host/uart_echo_test.py`: serial loopback hardware check.
+- `host/milestone2_frame.py`: synthetic test image and NumPy comparison.
+- `rtl/bw.v`, updated switch constraints in `constraints/basys3.xdc`, webcam capture and display script: teammate's Milestone 3 work.
+
+Milestone 2 source changes were reported in the local working copy; synchronize them with this repository before running these instructions from a fresh clone.
 
 ## Verification
-- Simulation: run each testbench (Vivado xsim or iverilog) and check against known values (e.g. (255,0,0) -> 76, (255,255,255) -> 255).
-- Hardware: Python script sends a known test image, then asserts FPGA output equals a NumPy reference (exact match for gray/BW; box coordinates match a NumPy mask).
-- End to end: webcam snapshot of a colored object; confirm box sits on the object.
 
-## Open items / proposal fixes
-- Fix typos ("FGPA", "progressing") and state in the proposal that this is Option 1.4 extended, not Option 2.
-- Confirm exact board model and Vivado version.
+- Milestone 1: program `uart_loopback` and run the host echo test. Reported result: 256 passed, 0 failed.
+- Milestone 2: `gray_tb` passed seven known RGB cases. The earlier integration simulation failed in later frames (8,179 failures); the reported diagnosis was an overflowing testbench reply log and unconditional PASS reporting. The rewritten `top_tb` resets the log per frame and reports failures accurately; rerun in Vivado before claiming success.
+- Program `top`, run `python host/milestone2_frame.py --port COM9` (adjust COM port if necessary), and require all 4,096 FPGA results to exactly equal the NumPy integer reference. This hardware test is pending.
+- Milestone 3: simulate threshold boundary cases, confirm switch pin constraints, test both modes on hardware, then display the same webcam snapshot as original, grayscale, and black-and-white at two threshold settings.
