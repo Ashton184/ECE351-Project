@@ -27,7 +27,7 @@ The top-level FSM has six states: SYNC1, SYNC2, RX_R, RX_G, RX_B, and SEND. The 
 | 1. UART loopback | Ashton Tran | Hardware passed: 256/256 byte values; behavioral simulation result not recorded. |
 | 2. Grayscale arithmetic | Ashton Tran | Vivado simulation passed: 7/7 test vectors. |
 | 2. Integrated grayscale baseline | Ashton Tran | Simplified RTL, rewritten testbench, and Python test reported implemented locally. Revised simulation and hardware tests pending. |
-| 3. Switch-controlled thresholding and webcam demo | Juan Gongora | Planned; intentionally left for teammate. |
+| 3. Switch-controlled thresholding and webcam demo | Juan Gongora | RTL, constraints, testbenches and webcam script implemented. Verilator: bw_tb 24/24, top_bw_tb 144/144 pixels. Vivado simulation and hardware tests pending (Ashton). |
 | Final integration/demo | Both | Pending. |
 
 ## Files
@@ -36,9 +36,10 @@ The top-level FSM has six states: SYNC1, SYNC2, RX_R, RX_G, RX_B, and SEND. The 
 - `rtl/gray.v`: combinational grayscale module.
 - `rtl/top.v`: simplified frame/pixel FSM.
 - `sim/uart_loopback_tb.v`, `sim/gray_tb.v`, `sim/top_tb.v`: module and integration tests.
+- `sim/bw_tb.v`, `sim/top_bw_tb.v`: Milestone 3 threshold unit test and integrated gray/B&W test.
 - `host/uart_echo_test.py`: serial loopback hardware check.
 - `host/milestone2_frame.py`: synthetic test image and NumPy comparison.
-- `rtl/bw.v`, updated switch constraints in `constraints/basys3.xdc`, webcam capture and display script: teammate's Milestone 3 work.
+- `rtl/bw.v`, updated `rtl/top.v`, switch/LED constraints in `constraints/basys3.xdc`, `host/milestone3_webcam.py`: Milestone 3 (Juan Gongora).
 
 Milestone 2 source changes were reported in the local working copy; synchronize them with this repository before running these instructions from a fresh clone.
 

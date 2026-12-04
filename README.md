@@ -8,7 +8,7 @@ This ECE351 Option 1.4 project uses a Basys 3 FPGA to process 64 × 64 RGB image
 
 - **Milestone 1:** UART loopback hardware test passed (256/256 bytes).
 - **Milestone 2:** Grayscale module passed all seven simulation cases. The hardware test passed: all 4,096 grayscale values matched the NumPy reference in 66.1 s (Windows, COM9). The revised integration simulation is pending.
-- **Milestone 3:** Switch-controlled thresholding and webcam demonstration are assigned to the teammate and remain unimplemented.
+- **Milestone 3:** Thresholding RTL (`rtl/bw.v`, updated `rtl/top.v`), switch/LED constraints, testbenches (`sim/bw_tb.v`, `sim/top_bw_tb.v`) and the webcam script (`host/milestone3_webcam.py`) are implemented. Both testbenches pass in Verilator (bw_tb: 24/24 incl. all 65,536 input pairs; top_bw_tb: 144/144 pixels). Vivado simulation and hardware tests are pending.
 
 ## Run the tests
 
@@ -19,6 +19,8 @@ Use Vivado for simulation and FPGA programming. Add RTL files as Design Sources,
 | UART loopback | `uart_loopback_tb` / `uart_loopback` |
 | Grayscale arithmetic | `gray_tb` (simulation only) |
 | Integrated grayscale | `top_tb` / `top` |
+| Threshold comparator | `bw_tb` (simulation only) |
+| Integrated gray + threshold | `top_bw_tb` / `top` |
 
 In PowerShell, from the repository root:
 
@@ -26,7 +28,11 @@ In PowerShell, from the repository root:
 python -m pip install pyserial numpy
 python host/uart_echo_test.py COM9
 python host/milestone2_frame.py --port COM9
+python -m pip install opencv-python matplotlib
+python host/milestone3_webcam.py --port COM9 --thresholds 64 192
 ```
+
+**Milestone 3 switches:** SW15 selects the mode (0 = grayscale, 1 = black-and-white) and SW7:SW0 set the threshold (SW0 = LSB). The FPGA reads the switches when a frame header arrives, so new settings apply to the next frame; LD15 and LD7:LD0 show the settings in use. The webcam script captures one snapshot, prompts for the switch settings before each run, checks every pixel against NumPy, and saves the images in `results/`.
 
 Use your board's COM port and program the corresponding bitstream before each hardware test. The revised Milestone 2 files were reported implemented locally and must be synchronized with the repository before running their tests from a fresh clone. Do not claim a pass until the actual test output confirms it.
 
@@ -63,6 +69,6 @@ The Python host scripts and webcam work on macOS; [Vivado is not supported nativ
 
    The expected result is an exact match of all 4,096 pixels. Windows verification passed in 66.1 s; macOS verification is not yet recorded.
 
-5. For Milestone 3, grant [camera access in System Settings → Privacy & Security → Camera](https://support.apple.com/en-euro/guide/mac-help/mchlf6d108da/27/mac/27), program the new threshold-capable bitstream, and run the teammate's webcam script once implemented. Capture one snapshot and process it once in grayscale (SW15 = 0) and twice in black-and-white (SW15 = 1) with different SW7:SW0 thresholds. Display the four images side by side. Keep the switches stable during each frame.
+5. For Milestone 3, grant [camera access in System Settings → Privacy & Security → Camera](https://support.apple.com/en-euro/guide/mac-help/mchlf6d108da/27/mac/27), program the new threshold-capable bitstream, and run `python host/milestone3_webcam.py --port /dev/cu.usbserial-XXXX` (use `--simulate` to test capture and display without the board). Capture one snapshot and process it once in grayscale (SW15 = 0) and twice in black-and-white (SW15 = 1) with different SW7:SW0 thresholds. Display the four images side by side. Keep the switches stable during each frame.
 
 See [PLAN.md](PLAN.md) for the simplified protocol, architecture, task division, and verification criteria. The [original proposal](Final%20Project%20Proposal.md) records the project scope.
